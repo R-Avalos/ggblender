@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "r-cli": {
+      "commit": "da510d6b5fe0a0a93190426f13cc1342a5451a1a",
+      "computedHash": "62a0923ff672ba343388ce0edc9bdc17d44a30f27528945eee41f6caf59c3372",
+      "skillPath": "r-lib/r-cli/SKILL.md",
+      "source": "posit-dev/skills",
+      "sourceType": "github"
+    },
+    "r-package-development": {
+      "commit": "da510d6b5fe0a0a93190426f13cc1342a5451a1a",
+      "computedHash": "8235c155c9bb6dffb715bbbb2883f082da9921f11f32a4af9de2183da8f4c293",
+      "skillPath": "r-lib/r-package-development/SKILL.md",
+      "source": "posit-dev/skills",
+      "sourceType": "github"
+    },
+    "r-testthat": {
+      "commit": "da510d6b5fe0a0a93190426f13cc1342a5451a1a",
+      "computedHash": "0b3f3ade7429d59de077e11f016f8dda63cb766e5f44342f9863199b02638e9c",
+      "skillPath": "r-lib/r-testthat/SKILL.md",
+      "source": "posit-dev/skills",
+      "sourceType": "github"
+    },
+    "r-tidyverse-style": {
+      "commit": "da510d6b5fe0a0a93190426f13cc1342a5451a1a",
+      "computedHash": "b95927c42edfbdd2593f29a38d776bf0d1e190c8e9770c558c245220b03c510e",
+      "skillPath": "r-lib/r-tidyverse-style/SKILL.md",
+      "source": "posit-dev/skills",
+      "sourceType": "github"
+    },
+    "working-on": {
+      "commit": "da510d6b5fe0a0a93190426f13cc1342a5451a1a",
+      "computedHash": "aadcbfaff78ad859becb35ad13f27e52c921726e6fd6ff76a16dcaed8e9e0828",
+      "skillPath": "posit-dev/working-on/SKILL.md",
+      "source": "posit-dev/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

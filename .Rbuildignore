@@ -1,2 +1,8 @@
 ^ggblender\.Rproj$
 ^\.Rproj\.user$
+^LICENSE\.md$
+^README\.Rmd$
+^\.github$
+^\.agents$
+^AGENTS\.md$
+^CLAUDE\.md$
