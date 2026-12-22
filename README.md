@@ -10,9 +10,9 @@
 
 ggblender turns a ggplot2 plot into a cinematic 3D story rendered by
 [Blender](https://www.blender.org/) (5.0 or later), without opening
-Blender or writing any Python. Audiences get to feel and engage with
-data in a more immersive way, while you stay in R and the grammar of
-graphics.
+Blender or writing any Python. An explanatory addition so audiences get
+to feel and engage with data in a more immersive way, while you stay in
+R and the grammar of graphics.
 
 ## Installation
 
@@ -104,6 +104,34 @@ plot_entity(base, id = "cars") |>
   gg_story() +
   beat_morph("Weight...", morph = 1.5) +
   beat_show("...and horsepower")
+```
+
+### Voiceover
+
+Narration drives timing: a beat lasts as long as its (trimmed) audio, so
+you never hand-adjust beat lengths. Open the editor to write scripts,
+generate a placeholder voice, record your own, import an existing
+recording (WAV, MP3, …), then trim and scrub it. Everything is saved to
+`narration/`.
+
+``` r
+story <- gg_story(p) +
+  beat_show("Heavier cars use more fuel.") +
+  beat_show("Eight cylinders stand out.")
+
+story <- narrate(story)           # interactive editor; click Done
+story <- use_narration(story)     # later: re-apply saved narration in a script
+```
+
+Or attach audio directly with
+`beat_show(narration = narration("Script", audio = "take1.mp3"))`.
+Non-WAV files need [ffmpeg](https://ffmpeg.org) outside the editor.
+
+Export captions or a read-along script timed to the same beats:
+
+``` r
+export_script(story, "captions.srt")
+export_script(story, "script.md")
 ```
 
 See `vignette("ggblender")` for a longer walkthrough.
