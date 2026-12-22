@@ -2,7 +2,7 @@
 
 ## Project Mission & Design Philosophy
 `ggblender` is an R package that bridges `ggplot2`’s Grammar of Graphics with Blender 5.2+ LTS to produce cinematic 3D visualizations and documentary sequences.
-- **Core Goal:** Minimize transaction and coordination costs for data analysts. Users must never have to open Blender, write `bpy` Python, or perform 3D coordinate/shader math to produce polished, broadcast-ready visual stories.
+- **Core Goal:** Minimize transaction and coordination costs for data analysts. Users must never have to open Blender, write `bpy` Python, or perform 3D coordinate/shader math to produce polished, broadcast-ready visual stories. 
 - **Sensible Cinematic Defaults:** Any standard 2D `ggplot` passed to `render_blender()` must work as a one-liner by automatically wrapping it in a default `PlotEntity`, `Stage`, `StoryBoard`, and `CinemaTheme`.
 
 ## Architecture: 4-Layer S7 Domain Model + Headless Blender CLI
@@ -13,7 +13,9 @@ All internal IR objects are **S7 classes** (`S7::new_class()`) with strict prope
 - **`PlotEntity` (Within-Plot Grammar via `+`):** Wraps a single `ggplot` compiled via `ggplot2::ggplot_build()`, a semantic `id` (e.g., `"flyway_map"`), spatial transform/anchoring, and within-plot narrative modifiers (`reveal_path()`, `reveal_stagger()`, `focus_subset()`, `callout_point()`) attached via `S7::method(ggplot2::ggplot_add, ...)`. Never re-implement `ggplot2` scale math or statistical summaries manually.
 - **`Stage` (Spatial Composition via `|>`):** Represents a shared 3D Blender world hosting one or more `PlotEntity` objects simultaneously (e.g., a horizontal base map plus a floating popup chart positioned via `anchor_data("flyway_map", x = ..., y = ..., z_offset = ...)`), along with shared lighting and world environment.
 - **`StoryBoard` (Temporal Choreography via `|>`):** Orchestrates a sequence of narrative `Beat`s across time (`fps`, `aspect`), directing camera movements (`camera_follow_path()`, `camera_orbit()`, `camera_push_in()`), entity visibility/reveals (`show()`, `reveal()`), cross-stage cuts/transitions (`transition_cut()`, `transition_morph()`), and optional voiceover `beat` text notes (exportable as Markdown/SRT markers).
-- **`CinemaTheme` (Visual Look Packs via `+` or `|>`):** High-level aesthetic presets (`theme_cinema("studio")`, `"documentary"`, `"watercolor"`, `"neon_editorial"`) with user-friendly overrides (`grain`, `depth_of_field`, `lighting_mood`). Maps `ggplot_build()` palette colors into cohesive Blender materials, lighting, camera optics, and compositor presets without exposing raw shader parameters to analysts.
+- **`Direction` (How it is filmed, via `+`):** Pacing, camera shake/angle, lens (`focal_length`, `aperture`), spotlight, voiceover pauses, callout scale, and `aspect`. Presets are `direct_editorial()`, `direct_forensic()`, `direct_social()`. Directions never touch palette or materials; themes never touch camera or timing. Any direction combines with any theme.
+- **`CinemaTheme` (How it looks, via `+`):** High-level aesthetic presets (`theme_cinema("studio")`, `theme_watercolor()`, `theme_neon()`, `theme_glass()`, `theme_documentary()`) with user-friendly overrides (`grain`, `lighting_mood`). Maps `ggplot_build()` palette colors into cohesive Blender materials, lighting, and compositor presets without exposing raw shader parameters to analysts.
+- **Core verbs:** `gg_story()` builds a `Story`; add `direct_*()`, `theme_*()`, and `beat_*()` objects with `+`.
 
 ### 2. Data Morphing & Scaling Rules (`R/compiler.R`)
 - **Persistent `element_id` for Morphs:** When consecutive beats use `transition_morph()`, track observations via `aes(element_id = ...)` (defaulting to row index when row counts match) and pre-compute target `(x, y, z)` coordinates, scales, and colors in R across states (`state_1`, `state_2`, ...) so Blender interpolates via Geometry Nodes attributes rather than re-computing statistical bins in Python.
@@ -31,7 +33,7 @@ All internal IR objects are **S7 classes** (`S7::new_class()`) with strict prope
 
 ## R Package & S7 Coding Standards
 - **Workflow:** Use `devtools`, `usethis`, `roxygen2`, and `testthat` (edition 3).
-- **Style:** Follow the Tidyverse Style Guide (`<-` for assignment, `snake_case` for functions/variables, native pipe `|>`). Use `UpperCamelCase` for internal S7 classes (`PlotEntity`, `Stage`, `StoryBoard`, `CinemaTheme`) and `snake_case` for exported user functions (`blender_stage()`, `add_plot()`, `story_board()`, `add_beat()`, `theme_cinema()`).
+- **Style:** Follow the Tidyverse Style Guide (`<-` for assignment, `snake_case` for functions/variables, native pipe `|>`). Use `UpperCamelCase` for internal S7 classes (`PlotEntity`, `Stage`, `StoryBoard`, `CinemaTheme`) and `snake_case` for exported user functions (`gg_story()`, `direct_*()`, `theme_*()`, `beat_*()`, `blender_stage()`, `add_plot()`).
 - **S7 Lifecycle:**
   - Always call `S7::methods_register()` inside `.onLoad()` in `R/zzz.R`.
   - Implement an `as_scene_list()` S7 generic on every Scene IR class to serialize deterministically into plain R lists for `jsonlite::write_json()`.

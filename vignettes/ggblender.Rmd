@@ -1,0 +1,179 @@
+---
+title: "Cinematic data stories with ggblender"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Cinematic data stories with ggblender}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup}
+library(ggblender)
+library(ggplot2)
+```
+
+ggblender turns ggplot2 plots into 3D stories rendered headlessly by Blender
+(5.0 or later). You never open Blender or write Python. Everything is
+composed with `+`:
+
+```
+gg_story(plot) + direct_*() + theme_*() + beat_*()
+```
+
+- `gg_story()` starts a story from a ggplot (or a `plot_entity()` /
+  `blender_stage()`).
+- `direct_*()` decides how the story is **filmed**: pacing, camera, lens,
+  spotlight, voiceover pauses, callout size and aspect ratio.
+- `theme_*()` decides how it **looks**: palette-driven materials, lighting,
+  grain.
+- `beat_*()` decides **what happens**, in the order the beats are added.
+
+Directions never touch the look and themes never touch camera or timing, so
+any direction combines with any theme.
+
+## A plot with narrative modifiers
+
+Two modifiers say which observations matter. They don't change the 2D plot.
+
+```{r plot}
+p <- ggplot(mtcars, aes(wt, mpg, colour = factor(cyl))) +
+  geom_point(size = 3) +
+  labs(colour = "Cylinders") +
+  focus_subset(cyl == 8) +
+  callout_point(mpg == max(mpg), label = "Most efficient")
+```
+
+`focus_subset()` dims every other row and lights the focus (how strongly is
+set by the direction's `spotlight`). `callout_point()` floats a label above
+matching rows (sized by the direction's `callout_scale`).
+
+## Building a story
+
+```{r story}
+story <- gg_story(p) +
+  direct_forensic() +
+  theme_watercolor() +
+  beat_show("Heavier cars use more fuel", duration = 4) +
+  beat_show("Eight cylinders stand out", duration = 5, camera = "orbit")
+```
+
+Without a direction, theme or beats, a story uses `direct_editorial()`,
+`theme_cinema()` and a single default beat. Any ggplot passed to
+`render_blender()` gets the same defaults, so this works as a one-liner:
+
+```{r oneliner, eval = FALSE}
+render_blender(p, preview = TRUE)
+```
+
+## Directions
+
+```{r directions}
+direct_editorial()
+forensic <- direct_forensic(aperture = 4)
+social <- direct_social(aspect = 1)
+```
+
+| Preset | Feel |
+|--------|------|
+| `direct_editorial()` | Calm, data-first, isometric, smooth glides |
+| `direct_forensic()` | Documentary: long voiceover pauses, 85 mm telephoto, shallow depth of field, strong spotlight |
+| `direct_social()` | Fast, vertical, handheld shake, large callouts |
+
+Every argument overrides the preset (`pacing`, `camera_shake`,
+`camera_angle`, `focal_length`, `aperture`, `spotlight`, `vo_pause`,
+`callout_scale`, `aspect`). Depth of field is controlled by `aperture`; use
+`NULL` to keep everything in focus.
+
+## Themes
+
+```{r themes}
+neon <- theme_neon()
+documentary <- theme_documentary(grain = 0.4, lighting_mood = "warm")
+```
+
+Themes are `theme_studio()`, `theme_documentary()`, `theme_watercolor()`,
+`theme_neon()` and `theme_glass()`, or `theme_cinema("studio")` to pick by
+name. Their overrides are `grain` and `lighting_mood` (`"neutral"`, `"warm"`,
+`"cool"`).
+
+## Beats and morphs
+
+`beat_show()` shows the plot and then cuts. `beat_morph()` ends by
+interpolating every observation into the next plot state. Add states to a
+`plot_entity()` with `add_state()`; observations are matched by
+`aes(element_id = ...)`, or by row when every state has the same number of
+rows.
+
+```{r morph}
+base <- ggplot(mtcars, aes(wt, mpg)) + geom_point()
+later <- ggplot(mtcars, aes(hp, mpg)) + geom_point()
+
+morph_story <- plot_entity(base, id = "cars") |>
+  add_state(later) |>
+  gg_story() +
+  direct_editorial() +
+  beat_morph("Weight...", duration = 4, morph = 1.5) +
+  beat_show("...and horsepower")
+```
+
+Beat notes are carried as voiceover text, and `vo_pause` from the direction
+adds silence after each beat that has one.
+
+## Camera moves and popup charts
+
+Camera moves are restrained on purpose: the camera can push in, swing through
+a small arc, or track along a path, but never circles the data. `camera_orbit()`
+caps out at 45 degrees and `camera_follow_path()` never rotates.
+
+```{r camera}
+story <- gg_story(ggplot(mtcars, aes(wt, mpg)) + geom_point()) +
+  beat_show("Start light", camera = camera_push_in()) +
+  beat_show(
+    "Walk down the efficiency curve",
+    camera = camera_follow_path("plot_1", x = c(2, 3, 4.5), y = c(30, 22, 15))
+  ) +
+  beat_show("A slight angle", camera = camera_orbit(sweep = 30))
+```
+
+A stage can host several plots. `anchor_data()` floats a small popup chart
+above a data point of another plot, using that plot's own data coordinates:
+
+```{r popup}
+popup <- ggplot(mtcars, aes(hp, qsec)) + geom_point()
+stage <- blender_stage(plot_entity(base, id = "cars")) |>
+  add_plot(
+    plot_entity(popup, id = "detail"),
+    anchor = anchor_data("cars", x = 3, y = 20, z_offset = 0.4)
+  )
+gg_story(stage) + beat_show("Zoom on the detail")
+```
+
+## Inspecting the scene
+
+`compile_scene()` shows what will be sent to Blender, which is handy for
+checking a story without rendering:
+
+```{r compile}
+scene <- compile_scene(morph_story)
+names(scene)
+length(scene$storyboard$beats)
+```
+
+## Rendering
+
+Rendering needs Blender. Check with `has_blender()` and `find_blender()`.
+
+```{r render, eval = FALSE}
+# Fast EEVEE preview still
+render_blender(story, output = "cars.png", preview = TRUE)
+
+# Production Cycles animation, keeping the .blend file
+render_blender(story, output = "cars", format = "mp4", save_blend = TRUE)
+```

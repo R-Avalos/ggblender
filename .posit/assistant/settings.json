@@ -1,0 +1,11 @@
+{
+  "permission": {
+    "external_directory": {
+      "c:/Users/dustycat/AppData/Local/Temp/RtmpmiitAT/*": "allow",
+      "c:/Users/dustycat/AppData/Local/Temp/Rtmp2v0oII/*": "allow"
+    },
+    "executeCode": {
+      "*": "allow"
+    }
+  }
+}
