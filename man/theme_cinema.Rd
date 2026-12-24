@@ -9,17 +9,25 @@
 \alias{theme_glass}
 \title{Visual themes}
 \usage{
-theme_cinema(preset = "studio", grain = NULL, lighting_mood = "neutral")
+theme_cinema(
+  preset = "studio",
+  grain = NULL,
+  lighting_mood = "neutral",
+  lighting = NULL,
+  view_transform = NULL,
+  look = "none",
+  exposure = 0
+)
 
-theme_studio(grain = NULL, lighting_mood = "neutral")
+theme_studio(grain = NULL, lighting_mood = "neutral", ...)
 
-theme_documentary(grain = NULL, lighting_mood = "neutral")
+theme_documentary(grain = NULL, lighting_mood = "neutral", ...)
 
-theme_watercolor(grain = NULL, lighting_mood = "neutral")
+theme_watercolor(grain = NULL, lighting_mood = "neutral", ...)
 
-theme_neon(grain = NULL, lighting_mood = "neutral")
+theme_neon(grain = NULL, lighting_mood = "neutral", ...)
 
-theme_glass(grain = NULL, lighting_mood = "neutral")
+theme_glass(grain = NULL, lighting_mood = "neutral", ...)
 }
 \arguments{
 \item{preset}{One of \code{"studio"}, \code{"documentary"}, \code{"watercolor"},
@@ -30,6 +38,34 @@ the preset's own grain.}
 
 \item{lighting_mood}{One of \code{"neutral"}, \code{"warm"}, \code{"cool"}, or
 \code{"dramatic"}.}
+
+\item{lighting}{The lighting rig. \code{NULL} (the default) uses the preset's own:
+\code{"softbox"} for \code{"studio"} (a large overhead softbox with soft ground
+occlusion, for clean readability), \code{"low_key"} for \code{"documentary"} (a dim
+room, an overhead spot, and a cool rim light from behind), and
+\code{"north_window"} for \code{"watercolor"} (one huge diffuse window light).
+\code{"key_fill"} is a plain two-light setup, and \code{"none"} adds no lights.
+\code{lighting_mood} tints and balances whichever rig is used. Labels and axes
+are kept legible under every rig.}
+
+\item{view_transform}{How scene light becomes screen colour. \code{NULL} (the
+default) uses the preset's choice, which is \code{"agx"} for every preset but
+\code{"watercolor"} (\code{"standard"}). \code{"agx"} rolls bright highlights off
+smoothly instead of clipping them, so strong lights and glowing points
+stay filmic rather than blowing out to flat white. \code{"neutral"} (Khronos
+PBR Neutral) leaves mid-tones alone, which keeps flat brand colours
+closest to their source values. \code{"aces"} is a more contrasty film look,
+and \code{"standard"} applies no tone mapping.}
+
+\item{look}{A contrast look for the \code{"agx"} view transform: \code{"none"}
+(default), \code{"punchy"}, or a contrast level from \code{"very_low_contrast"} to
+\code{"very_high_contrast"}.}
+
+\item{exposure}{Exposure compensation in stops, applied after rendering.
+Useful for nudging overall brightness without touching the lighting.}
+
+\item{...}{Further arguments passed to \code{theme_cinema()}: \code{lighting},
+\code{view_transform}, \code{look}, and \code{exposure}.}
 }
 \value{
 A \code{CinemaTheme} object. Add it to a \code{\link[=gg_story]{gg_story()}} with \code{+}, or pass
@@ -46,7 +82,21 @@ raw shader parameters.
 \code{theme_cinema()} selects a preset by name; the other constructors are
 shortcuts for one preset each.
 }
+\section{Colour management}{
+
+Colours from ggplot2 are treated as sRGB and converted to Blender's linear
+working space before shading, and the render is encoded for an sRGB display.
+Between the two sits the view transform. AgX is a good default for cinematic
+work because it compresses highlights gracefully, but it also slightly
+desaturates and lowers the brightness of pure colours: a plain white
+(\verb{#FFFFFF}) background will not render as exactly \verb{#FFFFFF}. When matching a
+brand colour exactly matters more than highlight roll-off, use
+\code{view_transform = "neutral"}. Logos and lower thirds from \code{\link[=theme_brand]{theme_brand()}}
+are added after the view transform, so they are never altered by it.
+}
+
 \examples{
 theme_cinema("documentary", grain = 0.2)
 theme_watercolor()
+theme_cinema("studio", view_transform = "agx", look = "punchy", exposure = -0.3)
 }

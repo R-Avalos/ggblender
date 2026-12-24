@@ -18,7 +18,9 @@ LABEL_MARGIN = (0.6, 0.1, 0.65, 0.55)
 LEGEND_GAP = 0.3
 LEGEND_SWATCH = 0.1
 LEGEND_ROW = 0.2
-STRIDE_FLOATS = 9
+STRIDE_FLOATS = 10
+# Depth span, in stage units, of the `z` aesthetic (towards the camera is -y).
+PLOT_DEPTH = 1.0
 CALLOUT_TEXT_SIZE = 0.13
 CALLOUT_LEADER = 0.22
 CALLOUT_GAP = 0.03
@@ -39,11 +41,12 @@ def srgb_to_linear(value: float) -> float:
 
 
 def read_layer_arrays(data: dict, base_dir):
-    """Return (x, y, r, g, b, a, element_id, focus) as float sequences."""
+    """Return (x, y, z, r, g, b, a, element_id, focus, radius) float sequences."""
     if data["storage"] == "inline":
         return (
-            data["x"], data["y"], data["r"], data["g"],
+            data["x"], data["y"], data["z"], data["r"], data["g"],
             data["b"], data["a"], data["element_id"], data["focus"],
+            data["radius"],
         )
 
     count = data["count"]
@@ -51,11 +54,12 @@ def read_layer_arrays(data: dict, base_dir):
     with open(base_dir / data["path"], "rb") as handle:
         buf.fromfile(handle, count * data["stride_bytes"] // 4)
     # Little-endian float32 buffers; Blender targets little-endian hosts.
-    return tuple(buf[i::STRIDE_FLOATS] for i in (0, 1, 3, 4, 5, 6, 7, 8))
+    return tuple(buf[i::STRIDE_FLOATS] for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9))
 
 
-def point_instancer_tree(material):
-    name = "GG_PointInstancer"
+def point_instancer_tree(material, flat: bool = False):
+    """Instance a unit sphere (or camera-facing disc) per point, sized by `radius`."""
+    name = "GG_PointInstancer_Flat" if flat else "GG_PointInstancer"
     tree = bpy.data.node_groups.get(name)
     if tree is not None:
         return tree
@@ -67,17 +71,33 @@ def point_instancer_tree(material):
     nodes, links = tree.nodes, tree.links
     group_in = nodes.new("NodeGroupInput")
     group_out = nodes.new("NodeGroupOutput")
-    sphere = nodes.new("GeometryNodeMeshIcoSphere")
-    sphere.inputs["Radius"].default_value = POINT_RADIUS
-    sphere.inputs["Subdivisions"].default_value = 2
     instance = nodes.new("GeometryNodeInstanceOnPoints")
+    if flat:
+        shape = nodes.new("GeometryNodeMeshCylinder")
+        shape.inputs["Vertices"].default_value = 24
+        shape.inputs["Radius"].default_value = POINT_RADIUS
+        shape.inputs["Depth"].default_value = POINT_RADIUS * 0.1
+        # Cylinders stand along Z; the plot plane is XZ, seen along Y.
+        instance.inputs["Rotation"].default_value = (math.pi / 2, 0.0, 0.0)
+        shape_out = shape.outputs["Mesh"]
+    else:
+        shape = nodes.new("GeometryNodeMeshIcoSphere")
+        shape.inputs["Radius"].default_value = POINT_RADIUS
+        shape.inputs["Subdivisions"].default_value = 2
+        shape_out = shape.outputs["Mesh"]
+
+    radius = nodes.new("GeometryNodeInputNamedAttribute")
+    radius.data_type = "FLOAT"
+    radius.inputs["Name"].default_value = "radius"
+
     realize = nodes.new("GeometryNodeRealizeInstances")
     smooth = nodes.new("GeometryNodeSetShadeSmooth")
     set_material = nodes.new("GeometryNodeSetMaterial")
     set_material.inputs["Material"].default_value = material
 
     links.new(group_in.outputs["Geometry"], instance.inputs["Points"])
-    links.new(sphere.outputs["Mesh"], instance.inputs["Instance"])
+    links.new(shape_out, instance.inputs["Instance"])
+    links.new(radius.outputs["Attribute"], instance.inputs["Scale"])
     links.new(instance.outputs["Instances"], realize.inputs["Geometry"])
     links.new(realize.outputs["Geometry"], smooth.inputs["Geometry"])
     links.new(smooth.outputs["Geometry"], set_material.inputs["Geometry"])
@@ -85,13 +105,13 @@ def point_instancer_tree(material):
     return tree
 
 
-def state_positions(x, y, plot: dict, size):
+def state_positions(x, y, z, plot: dict, size):
     width, height = size
     ox, oy, oz = plot["position"]
     n = len(x)
     co = array.array("f", [0.0]) * (3 * n)
     co[0::3] = array.array("f", (ox + (v - 0.5) * width for v in x))
-    co[1::3] = array.array("f", [oy]) * n
+    co[1::3] = array.array("f", (oy - v * PLOT_DEPTH for v in z))
     co[2::3] = array.array("f", (oz + (v - 0.5) * height for v in y))
     return co
 
@@ -223,9 +243,11 @@ def build_point_layer(
     layer: dict, plot: dict, base_dir, material, collection, size,
     morphs=None, focus_boxes=None,
 ):
-    x, y, r, g, b, a, element_id, focus = read_layer_arrays(layer["data"], base_dir)
+    x, y, z, r, g, b, a, element_id, focus, rel_radius = read_layer_arrays(
+        layer["data"], base_dir
+    )
     n = layer["count"]
-    co = state_positions(x, y, plot, size)
+    co = state_positions(x, y, z, plot, size)
     rgba = state_colors(r, g, b, a)
     if focus_boxes is not None:
         box = focus_bounds(co, focus)
@@ -242,12 +264,17 @@ def build_point_layer(
         radius = data_block.attributes.get("radius") or data_block.attributes.new(
             "radius", "FLOAT", "POINT"
         )
-        radius.data.foreach_set("value", array.array("f", [POINT_RADIUS]) * n)
+        radius.data.foreach_set(
+            "value", array.array("f", (v * POINT_RADIUS for v in rel_radius))
+        )
         data_block.materials.append(material)
     else:
         data_block = bpy.data.meshes.new(name)
         data_block.vertices.add(n)
         data_block.vertices.foreach_set("co", co)
+        # Relative radius; the instancer scales a POINT_RADIUS-sized shape by it.
+        radius = data_block.attributes.new("radius", "FLOAT", "POINT")
+        radius.data.foreach_set("value", array.array("f", rel_radius))
 
     color = data_block.attributes.new("color", "FLOAT_COLOR", "POINT")
     color.data.foreach_set("color", rgba)
@@ -258,9 +285,11 @@ def build_point_layer(
 
     states = layer.get("states") or {}
     for k in range(2, len(states) + 1):
-        sx, sy, sr, sg, sb, sa, _, _ = read_layer_arrays(states[f"state_{k}"], base_dir)
+        sx, sy, sz, sr, sg, sb, sa, _, _, _ = read_layer_arrays(
+            states[f"state_{k}"], base_dir
+        )
         pos = data_block.attributes.new(f"pos_state_{k}", "FLOAT_VECTOR", "POINT")
-        pos.data.foreach_set("vector", state_positions(sx, sy, plot, size))
+        pos.data.foreach_set("vector", state_positions(sx, sy, sz, plot, size))
         col = data_block.attributes.new(f"color_state_{k}", "FLOAT_COLOR", "POINT")
         col.data.foreach_set("color", state_colors(sr, sg, sb, sa))
 
@@ -275,7 +304,9 @@ def build_point_layer(
             morphs.append(morph)
     if not native:
         modifier = obj.modifiers.new("Points", "NODES")
-        modifier.node_group = point_instancer_tree(material)
+        modifier.node_group = point_instancer_tree(
+            material, flat=layer["point_mode"] == "flat"
+        )
     return obj
 
 

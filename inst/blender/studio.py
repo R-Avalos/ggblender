@@ -1,4 +1,4 @@
-"""Studio rig: world, key/fill lights, and a pivoted camera."""
+"""Studio rig: world, the theme's resolved lighting rig, and a pivoted camera."""
 
 import math
 
@@ -13,12 +13,12 @@ WORLDS = {
     "glass": ((0.55, 0.62, 0.72, 1.0), 0.8),
 }
 
-# (light colour, key energy, fill energy)
+# Beat-spotlight colour per mood; rig lights are tinted and balanced in R.
 MOODS = {
-    "neutral": ((1.0, 1.0, 1.0), 1200.0, 400.0),
-    "warm": ((1.0, 0.85, 0.7), 1200.0, 400.0),
-    "cool": ((0.75, 0.85, 1.0), 1200.0, 400.0),
-    "dramatic": ((1.0, 0.95, 0.9), 2200.0, 80.0),
+    "neutral": ((1.0, 1.0, 1.0),),
+    "warm": ((1.0, 0.85, 0.7),),
+    "cool": ((0.75, 0.85, 1.0),),
+    "dramatic": ((1.0, 0.95, 0.9),),
 }
 
 # Camera angle -> (elevation, yaw in degrees, extra framing margin).
@@ -57,12 +57,17 @@ def add_spotlight(collection, focus: dict, distance: float, strength: float, col
     return obj
 
 
-def add_light(collection, name, kind, location, target, color, energy, size):
+def add_light(collection, name, kind, location, target, color, energy, size,
+              cone=None, blend=None, softness=0.0):
     light = bpy.data.lights.new(name, kind)
     light.color = color
     light.energy = energy
     if kind == "AREA":
         light.size = size
+    elif kind == "SPOT":
+        light.spot_size = math.radians(min(max(cone or 45.0, 1.0), 175.0))
+        light.spot_blend = blend if blend is not None else 0.5
+        light.shadow_soft_size = size * softness
     obj = bpy.data.objects.new(name, light)
     obj.location = location
     direction = Vector(target) - Vector(location)
@@ -71,15 +76,50 @@ def add_light(collection, name, kind, location, target, color, energy, size):
     return obj
 
 
-def build_world(preset: str):
+def world_ambient(preset: str, lighting: dict):
+    """The (colour, strength) of the world: the rig's ambient, else the preset's."""
+    ambient = lighting.get("ambient")
+    if ambient:
+        return (*ambient["color"], 1.0), ambient["strength"]
+    return WORLDS[preset]
+
+
+def build_world(preset: str, lighting: dict):
     world = bpy.data.worlds.new("GG_World")
     if world.node_tree is None:
         world.use_nodes = True
-    color, strength = WORLDS[preset]
+    color, strength = world_ambient(preset, lighting)
     background = world.node_tree.nodes["Background"]
     background.inputs["Color"].default_value = color
     background.inputs["Strength"].default_value = strength
     bpy.context.scene.world = world
+
+
+def apply_occlusion(scene, occlusion: dict, width: float) -> None:
+    """Soft contact darkening: EEVEE's fast GI distance and Cycles' AO bounces."""
+    if not occlusion["enabled"]:
+        return
+    distance = occlusion["distance"] * width
+    if hasattr(scene.eevee, "fast_gi_distance"):
+        scene.eevee.fast_gi_distance = distance
+    if hasattr(scene.eevee, "gtao_distance"):
+        scene.eevee.gtao_distance = distance
+    scene.cycles.ao_bounces_render = 2
+    scene.cycles.ao_bounces = 2
+
+
+def add_rig_lights(collection, lighting: dict, center, width: float, ambient: float):
+    """Place the resolved rig lights; offsets and sizes scale with plot width."""
+    softness = lighting["shadow_softness"]
+    for spec in lighting["lights"]:
+        offset = Vector(spec["offset"]) * width
+        size = spec["size"] * width
+        add_light(
+            collection, spec["name"], spec["kind"], center + offset, center,
+            tuple(spec["color"]), spec["energy"] * width**2 * ambient, size,
+            cone=spec.get("cone"), blend=spec.get("blend"),
+            softness=softness,
+        )
 
 
 def add_shake(camera, amount: float, distance: float) -> None:
@@ -104,7 +144,7 @@ def add_shake(camera, amount: float, distance: float) -> None:
 def build_rig(scene, theme: dict, direction: dict, layout: dict) -> dict:
     rig_collection = bpy.data.collections.new("Studio_Rig")
     scene.collection.children.link(rig_collection)
-    build_world(theme["preset"])
+    build_world(theme["preset"], theme["lighting"])
 
     center = Vector(layout["center"])
     focal_length = direction["focal_length"]
@@ -138,24 +178,16 @@ def build_rig(scene, theme: dict, direction: dict, layout: dict) -> dict:
     if direction["camera_shake"] > 0:
         add_shake(camera, direction["camera_shake"], distance)
 
-    color, key_energy, fill_energy = MOODS[theme["lighting_mood"]]
+    lighting = theme["lighting"]
     focus = layout.get("focus")
     spotlight = direction["spotlight"] if focus else 0.0
     # Pull the general lighting back so the spotlight reads as contrast.
     ambient = 1.0 - AMBIENT_DIM * spotlight
-    key_energy *= ambient
-    fill_energy *= ambient
-    size = layout["width"]
-    add_light(
-        rig_collection, "Key", "AREA",
-        center + Vector((-3.0, -5.0, 3.5)), center, color, key_energy, size,
-    )
-    add_light(
-        rig_collection, "Fill", "AREA",
-        center + Vector((4.0, -4.0, 0.5)), center, color, fill_energy, size,
-    )
+    add_rig_lights(rig_collection, lighting, center, layout["width"], ambient)
+    apply_occlusion(scene, lighting["ambient_occlusion"], layout["width"])
     if spotlight > 0:
-        add_spotlight(rig_collection, focus, distance, spotlight, color)
+        spot_color = MOODS[theme["lighting_mood"]][0]
+        add_spotlight(rig_collection, focus, distance, spotlight, spot_color)
 
     return {
         "camera": camera,

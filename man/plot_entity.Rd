@@ -8,7 +8,7 @@ plot_entity(
   plot,
   id = "plot_1",
   position = c(0, 0, 0),
-  point_mode = "instanced",
+  point_mode = NULL,
   anchor = NULL
 )
 }
@@ -19,8 +19,10 @@ plot_entity(
 
 \item{position}{Numeric \code{c(x, y, z)} anchor in stage units.}
 
-\item{point_mode}{How points are drawn: \code{"instanced"} meshes, or
-\code{"native_cloud"} for very large point counts (up to ~1M).}
+\item{point_mode}{How points are drawn: \code{"sphere"} (the default, lit 3D
+spheres), \code{"flat"} (discs facing the camera, closest to the 2D plot), or
+\code{"native_cloud"} for very large point counts (up to ~1M). \code{NULL} uses the
+mode set with \code{\link[=point_style]{point_style()}} on the plot, or \code{"sphere"}.}
 
 \item{anchor}{An optional \code{\link[=anchor_data]{anchor_data()}} that places the plot as a popup
 relative to a data point of another plot. It overrides \code{position}.}

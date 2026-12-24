@@ -78,6 +78,19 @@ render_blender(story, output = "cars.png", preview = TRUE)
 render_blender(story, output = "cars", format = "mp4")
 ```
 
+### Fast previews
+
+Keep the edit-and-look loop cheap. `preview_timeline()` tabulates beats
+without starting Blender, and `preview_blender()` renders low-cost EEVEE
+output and shows it in the Viewer pane: a captioned contact sheet with one
+frame per beat by default, or a looping clip with `mode = "video"`.
+
+``` r
+preview_timeline(story)
+preview_blender(story)
+preview_blender(story, mode = "video", frames = c(1, 48))
+```
+
 ### One-liners
 
 A bare ggplot works too. It gets a default stage, one beat,

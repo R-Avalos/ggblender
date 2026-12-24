@@ -1,12 +1,13 @@
 binary_threshold <- 2000L
 instanced_warn_threshold <- 100000L
-buffer_floats <- 9L
+buffer_floats <- 10L
 
 # Compile every supported layer of a built plot into scene-ready lists.
 compile_layers <- function(entity, dir = NULL) {
   builts <- c(list(entity@built), entity@states)
   panels <- lapply(builts, \(b) b@layout$panel_params[[1]])
   layers <- list()
+  radius_scale <- point_style_of(entity@plot)$scale
 
   for (i in seq_along(entity@plot@layers)) {
     geom <- class(entity@plot@layers[[i]]$geom)[1]
@@ -25,6 +26,7 @@ compile_layers <- function(entity, dir = NULL) {
         layer_index = i,
         point_mode = entity@point_mode,
         dir = dir,
+        radius_scale = radius_scale,
         focus = focus_mask(builts[[1]], i, entity@id)
       )
     } else {
@@ -35,6 +37,7 @@ compile_layers <- function(entity, dir = NULL) {
         layer_index = i,
         point_mode = entity@point_mode,
         dir = dir,
+        radius_scale = radius_scale,
         focuses = lapply(builts, focus_mask, layer_index = i, plot_id = entity@id)
       )
     }
@@ -43,7 +46,7 @@ compile_layers <- function(entity, dir = NULL) {
 }
 
 warn_if_too_dense <- function(n, plot_id, point_mode) {
-  if (n > instanced_warn_threshold && point_mode == "instanced") {
+  if (n > instanced_warn_threshold && point_mode != "native_cloud") {
     cli::cli_warn(c(
       "Plot {.val {plot_id}} has {format(n, big.mark = ',')} unaggregated points drawn as instanced meshes.",
       "i" = "Use {.code point_mode = \"native_cloud\"} (up to ~1M points) or pre-bin the data in R."
@@ -53,8 +56,8 @@ warn_if_too_dense <- function(n, plot_id, point_mode) {
 
 # Every state shares one element order, so Blender can interpolate attributes
 # index-by-index. `data` is state_1; `states` lists state_1..state_K.
-compile_morph_layer <- function(datas, panels, plot_id, layer_index, point_mode, dir, focuses) {
-  mats <- align_states(datas, panels, plot_id, layer_index, focuses)
+compile_morph_layer <- function(datas, panels, plot_id, layer_index, point_mode, dir, focuses, radius_scale = 1) {
+  mats <- align_states(datas, panels, plot_id, layer_index, focuses, radius_scale)
   n <- nrow(mats[[1]])
   warn_if_too_dense(n, plot_id, point_mode)
 
@@ -79,7 +82,7 @@ compile_morph_layer <- function(datas, panels, plot_id, layer_index, point_mode,
 # Match observations across states by element_id (or row index when every state
 # has the same row count). Elements absent from a state keep the position and
 # colour of their nearest state that has them, with alpha 0, so they fade.
-align_states <- function(datas, panels, plot_id, layer_index, focuses = NULL) {
+align_states <- function(datas, panels, plot_id, layer_index, focuses = NULL, radius_scale = 1) {
   k <- length(datas)
   has_id <- vapply(datas, \(d) !is.null(d[["element_id"]]), logical(1))
   rows <- vapply(datas, nrow, integer(1))
@@ -123,7 +126,8 @@ align_states <- function(datas, panels, plot_id, layer_index, focuses = NULL) {
     mat <- point_matrix(
       datas[[j]], panels[[j]],
       id = ids[match(keys[[j]], universe)],
-      focus = focuses[[j]]
+      focus = focuses[[j]],
+      radius_scale = radius_scale
     )
     mats[[j]] <- mat[idx, , drop = FALSE]
   }
@@ -147,9 +151,9 @@ align_states <- function(datas, panels, plot_id, layer_index, focuses = NULL) {
   mats
 }
 
-compile_point_layer <- function(data, panel, plot_id, layer_index, point_mode, dir, focus = NULL) {
+compile_point_layer <- function(data, panel, plot_id, layer_index, point_mode, dir, focus = NULL, radius_scale = 1) {
   n <- nrow(data)
-  mat <- point_matrix(data, panel, focus = focus)
+  mat <- point_matrix(data, panel, focus = focus, radius_scale = radius_scale)
   warn_if_too_dense(n, plot_id, point_mode)
 
   list(
@@ -164,8 +168,12 @@ compile_point_layer <- function(data, panel, plot_id, layer_index, point_mode, d
   )
 }
 
-# Columns: x, y, z, r, g, b, a, element_id, focus (positions normalised to
-# [0, 1]; focus is 1 for spotlit rows).
+# Columns: x, y, z, r, g, b, a, element_id, focus, radius. Positions are
+# normalised to [0, 1]; z is a depth offset in [-0.5, 0.5] (0 unless `z` is
+# mapped); focus is 1 for spotlit rows; radius is relative to the default
+# point radius (ggplot's default `size` of 1.5 gives 1).
+default_point_size <- 1.5
+
 rescale_to_panel <- function(v, rng) {
   if (is.null(rng) || length(rng) != 2L || diff(rng) == 0) {
     rng <- range(v, na.rm = TRUE)
@@ -176,7 +184,24 @@ rescale_to_panel <- function(v, rng) {
   (v - rng[1]) / diff(rng)
 }
 
-point_matrix <- function(data, panel, id = NULL, focus = NULL) {
+point_depth <- function(data) {
+  z <- data[["z"]]
+  if (!is.numeric(z) || all(is.na(z))) {
+    return(rep(0, nrow(data)))
+  }
+  depth <- rescale_to_panel(z, NULL) - 0.5
+  depth[is.na(depth)] <- 0
+  depth
+}
+
+point_radius <- function(data, radius_scale) {
+  size <- data[["size"]]
+  rel <- if (is.numeric(size)) size / default_point_size else rep(1, nrow(data))
+  rel[is.na(rel) | rel < 0] <- 1
+  rel * radius_scale
+}
+
+point_matrix <- function(data, panel, id = NULL, focus = NULL, radius_scale = 1) {
   n <- nrow(data)
   rescale01 <- rescale_to_panel
 
@@ -195,13 +220,14 @@ point_matrix <- function(data, panel, id = NULL, focus = NULL) {
   cbind(
     x = rescale01(data$x, panel$x.range),
     y = rescale01(data$y, panel$y.range),
-    z = 0,
+    z = point_depth(data),
     r = rgba[, 1],
     g = rgba[, 2],
     b = rgba[, 3],
     a = rgba[, 4],
     element_id = id,
-    focus = focus %||% rep(1, n)
+    focus = focus %||% rep(1, n),
+    radius = point_radius(data, radius_scale)
   )
 }
 
@@ -216,7 +242,8 @@ inline_point_data <- function(mat) {
     b = unname(mat[, "b"]),
     a = unname(mat[, "a"]),
     element_id = unname(mat[, "element_id"]),
-    focus = unname(mat[, "focus"])
+    focus = unname(mat[, "focus"]),
+    radius = unname(mat[, "radius"])
   )
 }
 
@@ -242,7 +269,8 @@ write_point_buffer <- function(mat, plot_id, layer_index, dir, state = NULL) {
       position = list(offset_bytes = 0L, components = 3L),
       color = list(offset_bytes = 12L, components = 4L),
       element_id = list(offset_bytes = 28L, components = 1L),
-      focus = list(offset_bytes = 32L, components = 1L)
+      focus = list(offset_bytes = 32L, components = 1L),
+      radius = list(offset_bytes = 36L, components = 1L)
     )
   )
 }

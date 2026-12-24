@@ -177,3 +177,24 @@ render_blender(story, output = "cars.png", preview = TRUE)
 # Production Cycles animation, keeping the .blend file
 render_blender(story, output = "cars", format = "mp4", save_blend = TRUE)
 ```
+
+### Fast previews
+
+`preview_timeline()` tabulates each beat's frames, seconds, camera and
+transition in pure R, without starting Blender:
+
+```{r preview-timeline}
+preview_timeline(story)
+```
+
+`preview_blender()` renders low-cost EEVEE output (reduced size, 8 samples) and
+shows it in the Viewer pane. By default it shows a captioned contact sheet with
+one frame per beat; use `mode = "video"` for a looping clip, and `frames` to
+limit what is rendered.
+
+```{r preview-blender, eval = FALSE}
+preview_blender(story)
+preview_blender(story, mode = "video", frames = c(1, 48))
+```
+
+If the video is blank in your Viewer pane, use `open = "browser"`.

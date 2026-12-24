@@ -91,8 +91,8 @@ test_that("each state above the threshold gets its own float32 buffer", {
   expect_equal(paths, c("data/pts_layer1_state1.bin", "data/pts_layer1_state2.bin"))
   expect_equal(layer$data$path, paths[1])
 
-  m1 <- matrix(read_float32(file.path(dir, paths[1])), ncol = 9, byrow = TRUE)
-  m2 <- matrix(read_float32(file.path(dir, paths[2])), ncol = 9, byrow = TRUE)
+  m1 <- matrix(read_float32(file.path(dir, paths[1])), ncol = 10, byrow = TRUE)
+  m2 <- matrix(read_float32(file.path(dir, paths[2])), ncol = 10, byrow = TRUE)
   expect_equal(m1[, 8], m2[, 8])
   expect_equal(m1[, 1], rev(m2[, 1]), tolerance = 1e-5)
 })

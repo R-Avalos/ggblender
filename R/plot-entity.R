@@ -1,3 +1,5 @@
+point_modes <- c("sphere", "flat", "native_cloud")
+
 PlotEntity <- S7::new_class(
   "PlotEntity",
   properties = list(
@@ -5,7 +7,7 @@ PlotEntity <- S7::new_class(
     plot = S7::class_any,
     built = S7::class_any,
     position = S7::new_property(S7::class_double, default = quote(c(0, 0, 0))),
-    point_mode = S7::new_property(S7::class_character, default = "instanced"),
+    point_mode = S7::new_property(S7::class_character, default = "sphere"),
     states = S7::new_property(S7::class_list, default = list()),
     anchor = S7::new_property(S7::new_union(Anchor, NULL), default = NULL)
   ),
@@ -13,9 +15,8 @@ PlotEntity <- S7::new_class(
     if (!all(vapply(self@states, inherits, logical(1), "ggplot_built"))) {
       return("@states must contain only ggplot_build() results.")
     }
-    if (length(self@point_mode) != 1L ||
-          !self@point_mode %in% c("instanced", "native_cloud")) {
-      return("@point_mode must be \"instanced\" or \"native_cloud\".")
+    if (length(self@point_mode) != 1L || !self@point_mode %in% point_modes) {
+      return(sprintf("@point_mode must be one of %s.", toString(dQuote(point_modes, FALSE))))
     }
     if (!ggplot2::is_ggplot(self@plot)) {
       return("@plot must be a ggplot object.")
@@ -44,8 +45,10 @@ PlotEntity <- S7::new_class(
 #' @param plot A [ggplot2::ggplot()] object.
 #' @param id Semantic identifier, e.g. `"flyway_map"`.
 #' @param position Numeric `c(x, y, z)` anchor in stage units.
-#' @param point_mode How points are drawn: `"instanced"` meshes, or
-#'   `"native_cloud"` for very large point counts (up to ~1M).
+#' @param point_mode How points are drawn: `"sphere"` (the default, lit 3D
+#'   spheres), `"flat"` (discs facing the camera, closest to the 2D plot), or
+#'   `"native_cloud"` for very large point counts (up to ~1M). `NULL` uses the
+#'   mode set with [point_style()] on the plot, or `"sphere"`.
 #' @param anchor An optional [anchor_data()] that places the plot as a popup
 #'   relative to a data point of another plot. It overrides `position`.
 #' @return A `PlotEntity` object.
@@ -57,12 +60,13 @@ plot_entity <- function(
   plot,
   id = "plot_1",
   position = c(0, 0, 0),
-  point_mode = "instanced",
+  point_mode = NULL,
   anchor = NULL
 ) {
   if (!ggplot2::is_ggplot(plot)) {
     cli::cli_abort("{.arg plot} must be a {.cls ggplot} object, not {.obj_type_friendly {plot}}.")
   }
+  point_mode <- point_mode %||% point_style_of(plot)$mode %||% "sphere"
   PlotEntity(
     id = id,
     plot = plot,

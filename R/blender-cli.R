@@ -157,13 +157,23 @@ blender_args <- function(script, scene_path) {
 #' @inheritParams compile_scene
 #' @param output Output file path. The extension is set from `format`.
 #' @param format `"png"` for a still, or `"mp4"` for an animation.
-#' @param preview If `TRUE`, use a fast low-sample EEVEE render instead of
-#'   Cycles.
+#' @param preview If `TRUE`, use a fast low-sample EEVEE render at half
+#'   resolution instead of Cycles.
+#' @param scale Output size as a fraction of 1920 px wide, in (0, 1]. Defaults
+#'   to `0.5` when `preview = TRUE` and `1` otherwise.
+#' @param samples Render samples per pixel. Defaults to 16 (EEVEE preview) or
+#'   128 (Cycles).
+#' @param frames Which frames to render. `NULL` renders the first frame of a
+#'   still and the whole animation. For `format = "png"`, whole numbers render
+#'   one still per frame (named `<output>_<frame>.png` when there is more than
+#'   one), and `"beats"` renders the midpoint of every beat. For
+#'   `format = "mp4"`, `c(start, end)` renders only that frame range.
 #' @param save_blend If `TRUE`, also save a `.blend` file next to the output.
 #' @param blender_path Path to the Blender executable; found automatically by
 #'   default.
 #' @param timeout Maximum seconds to wait for Blender.
-#' @return The output path, invisibly.
+#' @return The output path (or paths), invisibly, with the beat timeline from
+#'   [preview_timeline()] attached as the `"timeline"` attribute.
 #' @export
 #' @examplesIf has_blender()
 #' p <- ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point()
@@ -176,11 +186,15 @@ render_blender <- function(
   output = "ggblender.png",
   format = c("png", "mp4"),
   preview = FALSE,
+  scale = NULL,
+  samples = NULL,
+  frames = NULL,
   save_blend = FALSE,
   blender_path = find_blender(),
   timeout = 3600
 ) {
   format <- rlang::arg_match(format)
+  check_render_options(scale, samples)
   check_blender_path(blender_path)
   check_blender_version(blender_version(blender_path))
 
@@ -202,12 +216,30 @@ render_blender <- function(
     direction = direction,
     dir = work_dir
   )
-  scene$render <- list(
+  timeline <- beat_timeline(scene)
+  render <- list(
     output = output,
     format = format,
     preview = isTRUE(preview),
-    save_blend = isTRUE(save_blend)
+    save_blend = isTRUE(save_blend),
+    scale = scale,
+    samples = samples
   )
+  outputs <- output
+  if (format == "png" && !is.null(frames)) {
+    frames <- resolve_still_frames(frames, timeline)
+    outputs <- still_outputs(output, frames)
+    render$stills <- unname(Map(
+      \(frame, path) list(frame = frame, output = path),
+      frames,
+      outputs
+    ))
+  } else if (format == "mp4" && !is.null(frames)) {
+    render$frames <- check_frame_range(frames)
+  } else if (!is.null(frames)) {
+    cli::cli_abort("{.arg frames} is not supported for this {.arg format}.")
+  }
+  scene$render <- Filter(Negate(is.null), render)
   scene_path <- write_scene_json(scene, work_dir)
 
   res <- processx::run(
@@ -216,13 +248,57 @@ render_blender <- function(
     error_on_status = FALSE,
     timeout = timeout
   )
-  if (res$status != 0L || !file.exists(output)) {
+  if (res$status != 0L || !all(file.exists(outputs))) {
     cli::cli_abort(c(
       "Blender failed to render the scene (exit status {res$status}).",
       "x" = "{utils::tail(strsplit(trimws(res$stderr), '\n')[[1]], 5)}"
     ))
   }
 
-  cli::cli_inform(c("v" = "Rendered {.file {output}}"))
-  invisible(output)
+  cli::cli_inform(c("v" = "Rendered {.file {outputs}}"))
+  structure(outputs, timeline = timeline) |> invisible()
+}
+
+check_render_options <- function(scale, samples) {
+  if (!is.null(scale) &&
+        !(is.numeric(scale) && length(scale) == 1L && is.finite(scale) &&
+            scale > 0 && scale <= 1)) {
+    cli::cli_abort("{.arg scale} must be a single number in (0, 1].")
+  }
+  if (!is.null(samples) &&
+        !(is.numeric(samples) && length(samples) == 1L && is.finite(samples) &&
+            samples >= 1 && samples == round(samples))) {
+    cli::cli_abort("{.arg samples} must be a single positive whole number.")
+  }
+  invisible()
+}
+
+check_frames <- function(frames) {
+  if (!is.numeric(frames) || length(frames) == 0L || anyNA(frames) ||
+        any(frames < 1) || any(frames != round(frames))) {
+    cli::cli_abort("{.arg frames} must be positive whole numbers.")
+  }
+  as.integer(frames)
+}
+
+check_frame_range <- function(frames) {
+  frames <- check_frames(frames)
+  if (length(frames) != 2L || frames[1] > frames[2]) {
+    cli::cli_abort("For {.code format = \"mp4\"}, {.arg frames} must be {.code c(start, end)}.")
+  }
+  frames
+}
+
+resolve_still_frames <- function(frames, timeline) {
+  if (identical(frames, "beats")) {
+    return(timeline$mid_frame)
+  }
+  unique(check_frames(frames))
+}
+
+still_outputs <- function(output, frames) {
+  if (length(frames) == 1L) {
+    return(output)
+  }
+  sprintf("%s_%04d.png", tools::file_path_sans_ext(output), frames)
 }

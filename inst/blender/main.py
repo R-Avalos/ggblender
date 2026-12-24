@@ -38,18 +38,21 @@ def configure_render(scene, render: dict, aspect: float) -> Path:
     preview = bool(render.get("preview"))
     output = Path(render["output"])
 
+    scale = render.get("scale") or (0.5 if preview else 1.0)
+    samples = render.get("samples")
+
     if preview:
         scene.render.engine = "BLENDER_EEVEE"
-        scene.eevee.taa_render_samples = 16
-        width = 960
+        scene.eevee.taa_render_samples = samples or 16
     else:
         scene.render.engine = "CYCLES"
-        scene.cycles.samples = 128
+        scene.cycles.samples = samples or 128
         scene.cycles.use_denoising = True
-        width = 1920
 
+    # Even dimensions keep H.264 happy at any scale.
+    width = max(2, round(1920 * scale / 2) * 2)
     scene.render.resolution_x = width
-    scene.render.resolution_y = max(1, round(width / aspect))
+    scene.render.resolution_y = max(2, round(width / aspect / 2) * 2)
     scene.render.resolution_percentage = 100
 
     if render["format"] == "mp4":
@@ -79,6 +82,18 @@ def finalize_movie(output: Path) -> None:
         rendered[-1].replace(output)
 
 
+def clamp_frame(scene, frame: int) -> int:
+    return min(max(int(frame), scene.frame_start), scene.frame_end)
+
+
+def render_stills(scene, stills: list) -> None:
+    """Render one still per requested frame, each to its own file."""
+    for still in stills:
+        scene.frame_set(clamp_frame(scene, still["frame"]))
+        scene.render.filepath = str(Path(still["output"]).with_suffix(""))
+        bpy.ops.render.render(write_still=True)
+
+
 def main() -> None:
     scene_path = get_scene_json_path()
     data = json.loads(scene_path.read_text(encoding="utf-8"))
@@ -102,9 +117,16 @@ def main() -> None:
 
     rig = studio.build_rig(scene, theme, direction, layout)
     timeline.apply(scene, data["storyboard"], rig, layout["morphs"], layout["plots"])
-    compositor.apply(scene, theme)
+    compositor.apply(scene, theme, base_dir)
 
-    if render["format"] == "mp4":
+    if render.get("stills"):
+        render_stills(scene, render["stills"])
+    elif render["format"] == "mp4":
+        frames = render.get("frames")
+        if frames:
+            end = clamp_frame(scene, frames[1])
+            scene.frame_start = clamp_frame(scene, frames[0])
+            scene.frame_end = max(scene.frame_start, end)
         bpy.ops.render.render(animation=True)
         finalize_movie(output)
     else:

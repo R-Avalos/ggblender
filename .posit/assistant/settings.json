@@ -6,6 +6,19 @@
     },
     "executeCode": {
       "*": "allow"
+    },
+    "edit": {
+      "*.R": "allow",
+      "*.py": "allow",
+      "*/DESCRIPTION": "allow"
+    },
+    "bash": {
+      "cd *": "allow",
+      "ls *": "allow",
+      "rg *": "allow",
+      "sed *": "allow",
+      "git status *": "allow",
+      "head *": "allow"
     }
   }
 }

@@ -59,12 +59,13 @@ compile_scene <- function(
     cli::cli_abort("{.arg direction} must be a {.cls Direction}.")
   }
   validate_morph_states(stage, storyboard)
+  storyboard_list <- as_scene_list(storyboard, direction = direction, stage = stage)
   list(
     schema_version = scene_schema_version,
-    theme = as_scene_list(theme),
+    theme = as_scene_list(theme, dir = dir, aspect = storyboard_list$aspect),
     direction = as_scene_list(direction),
     stage = as_scene_list(stage, dir = dir),
-    storyboard = as_scene_list(storyboard, direction = direction, stage = stage)
+    storyboard = storyboard_list
   )
 }
 

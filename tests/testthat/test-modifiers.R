@@ -33,7 +33,7 @@ test_that("focus_subset() survives binary buffers", {
     focus_subset(x <= 10)
   dir <- withr::local_tempdir()
   layer <- as_scene_list(plot_entity(p, id = "big"), dir = dir)$layers[[1]]
-  mat <- matrix(read_float32(file.path(dir, layer$data$path)), ncol = 9, byrow = TRUE)
+  mat <- matrix(read_float32(file.path(dir, layer$data$path)), ncol = 10, byrow = TRUE)
   expect_equal(sum(mat[, 9]), 10)
 })
 

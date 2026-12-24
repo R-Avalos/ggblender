@@ -12,6 +12,9 @@ render_blender(
   output = "ggblender.png",
   format = c("png", "mp4"),
   preview = FALSE,
+  scale = NULL,
+  samples = NULL,
+  frames = NULL,
   save_blend = FALSE,
   blender_path = find_blender(),
   timeout = 3600
@@ -33,8 +36,20 @@ the story's direction (or the default).}
 
 \item{format}{\code{"png"} for a still, or \code{"mp4"} for an animation.}
 
-\item{preview}{If \code{TRUE}, use a fast low-sample EEVEE render instead of
-Cycles.}
+\item{preview}{If \code{TRUE}, use a fast low-sample EEVEE render at half
+resolution instead of Cycles.}
+
+\item{scale}{Output size as a fraction of 1920 px wide, in (0, 1]. Defaults
+to \code{0.5} when \code{preview = TRUE} and \code{1} otherwise.}
+
+\item{samples}{Render samples per pixel. Defaults to 16 (EEVEE preview) or
+128 (Cycles).}
+
+\item{frames}{Which frames to render. \code{NULL} renders the first frame of a
+still and the whole animation. For \code{format = "png"}, whole numbers render
+one still per frame (named \verb{<output>_<frame>.png} when there is more than
+one), and \code{"beats"} renders the midpoint of every beat. For
+\code{format = "mp4"}, \code{c(start, end)} renders only that frame range.}
 
 \item{save_blend}{If \code{TRUE}, also save a \code{.blend} file next to the output.}
 
@@ -44,7 +59,8 @@ default.}
 \item{timeout}{Maximum seconds to wait for Blender.}
 }
 \value{
-The output path, invisibly.
+The output path (or paths), invisibly, with the beat timeline from
+\code{\link[=preview_timeline]{preview_timeline()}} attached as the \code{"timeline"} attribute.
 }
 \description{
 Compiles the input to \code{scene.json} and runs Blender headlessly. A bare

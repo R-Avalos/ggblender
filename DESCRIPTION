@@ -13,6 +13,7 @@ Imports:
     cli,
     ggplot2 (>= 4.0.0),
     grDevices,
+    grid,
     jsonlite,
     processx,
     rlang,
@@ -25,10 +26,12 @@ BugReports: https://github.com/R-Avalos/ggblender/issues
 Suggests: 
     bslib,
     knitr,
+    ragg,
     rmarkdown,
     shiny,
     testthat (>= 3.0.0),
-    withr
+    withr,
+    yaml
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.2

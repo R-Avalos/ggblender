@@ -92,6 +92,62 @@ S7::method(update_ggplot, list(CalloutPoint, ggplot2::class_ggplot)) <-
     add_modifier(plot, "callouts", object)
   }
 
+PointStyle <- S7::new_class(
+  "PointStyle",
+  properties = list(
+    mode = S7::class_any,
+    scale = S7::new_property(S7::class_double, default = 1)
+  ),
+  validator = function(self) {
+    if (!is.null(self@mode) &&
+          (!is.character(self@mode) || length(self@mode) != 1L || !self@mode %in% point_modes)) {
+      return(sprintf("@mode must be NULL or one of %s.", toString(dQuote(point_modes, FALSE))))
+    }
+    if (length(self@scale) != 1L || is.na(self@scale) || self@scale <= 0) {
+      return("@scale must be a single positive number.")
+    }
+    NULL
+  }
+)
+
+#' Style the points of a plot in 3D
+#'
+#' Add this to a ggplot with `+` to choose how `geom_point()` is drawn in
+#' Blender. Without it, points are lit spheres sized by the ggplot `size`
+#' aesthetic. A third dimension is opt-in: map `aes(z = ...)` and points are
+#' pushed towards or away from the camera. Plots without a `z` mapping stay
+#' flat.
+#'
+#' @param mode `"sphere"` (lit 3D spheres), `"flat"` (discs facing the camera),
+#'   or `"native_cloud"` (unlit point cloud for up to ~1M points). `NULL`
+#'   keeps the default, `"sphere"`.
+#' @param scale A single positive number that multiplies every point radius.
+#' @return A plot modifier to add to a ggplot with `+`.
+#' @export
+#' @examples
+#' library(ggplot2)
+#' ggplot(mtcars, aes(wt, mpg, size = hp, z = disp)) +
+#'   geom_point() +
+#'   point_style(mode = "sphere", scale = 1.5)
+point_style <- function(mode = NULL, scale = 1) {
+  PointStyle(mode = mode, scale = as.double(scale))
+}
+
+S7::method(update_ggplot, list(PointStyle, ggplot2::class_ggplot)) <-
+  function(object, plot, ...) {
+    add_modifier(plot, "point_style", object)
+  }
+
+# Later point_style() calls override the mode; scales multiply.
+point_style_of <- function(plot) {
+  out <- list(mode = NULL, scale = 1)
+  for (mod in plot@meta$ggblender$point_style) {
+    out$mode <- mod@mode %||% out$mode
+    out$scale <- out$scale * mod@scale
+  }
+  out
+}
+
 # The data a layer's expressions see: one row per built row, or an error.
 layer_frame <- function(built, layer_index, plot_id) {
   plot <- built@plot
